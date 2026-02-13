@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>doc</title>
+    <style>
+        table { border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    </style>
+</head>
+<body>
+    <h1>Управление записями</h1>
+
+    <div>
+        <input type="text" id="nameInput" placeholder="Имя">
+        <input type="email" id="emailInput" placeholder="Email">
+        <button onclick="saveItem()">Сохранить запись</button>
+    </div>
+
+    <div id="tableContainer"></div>
+
+    <script>
+        let db; 
+        const dbName = "MyTestDB";
+        const dbVersion = 1;
+        const tableName = "people";
+
+        // задание 1
+        const request = indexedDB.open(dbName, dbVersion);
+
+        
+        request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            
+            if (!db.objectStoreNames.contains(tableName)) {
+                const objectStore = db.createObjectStore(tableName, { keyPath: 'id', autoIncrement: true });
+                
+                objectStore.createIndex('email', 'email', { unique: true });
+            }
+        };
+
+        request.onsuccess = (event) => {
+            db = event.target.result;
+            console.log("База данных успешно открыта");
+            updateTable(); 
+        };
+
+        request.onerror = (event) => {
+            console.error("Ошибка при открытии базы данных:", event.target.error);
+        };
+
+        //задание 2
+        function updateTable() {
+            const transaction = db.transaction([tableName], "readonly");
+            const objectStore = transaction.objectStore(tableName);
+            const request = objectStore.getAll();
+
+            request.onsuccess = (event) => {
+                const allRecords = event.target.result;
+                const tableContainer = document.getElementById('tableContainer');
+                
+                let tableHTML = `
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Имя</th>
+                                <th>Email</th>
+                                <th>Изменить</th>
+                                <th>Удалить</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                `;
+
+                allRecords.forEach(record => {
+                    tableHTML += `
+                        <tr>
+                            <td>${record.id}</td>
+                            <td contenteditable="true" data-field="name">${record.name}</td>
+                            <td contenteditable="true" data-field="email">${record.email}</td>
+                            <td>
+                                <span class="action" onclick="updateItem(${record.id})">Изменить</span>
+                            </td>
+                            <td>
+                                <span class="action" onclick="deleteItem(${record.id})">Удалить</span>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                tableHTML += `</tbody></table>`;
+                tableContainer.innerHTML = tableHTML;
+            };
+
+            request.onerror = (event) => {
+                console.error("Ошибка при чтении данных:", event.target.error);
+            };
+        }
+
+        //задание 3
+        function saveItem() {
+            const name = document.getElementById('nameInput').value;
+            const email = document.getElementById('emailInput').value;
+
+            if (!name || !email) {
+                alert("Пожалуйста, заполните все поля");
+                return;
+            }
+
+            const transaction = db.transaction([tableName], "readwrite");
+            const objectStore = transaction.objectStore(tableName);
+            
+            const newItem = { name, email };
+            const request = objectStore.add(newItem);
+
+            request.onsuccess = (event) => {
+                alert("Запись успешно добавлена");
+                document.getElementById('nameInput').value = '';
+                document.getElementById('emailInput').value = '';
+                updateTable();
+            };
+
+            request.onerror = (event) => {
+                if (request.error.name == "ConstraintError") {
+                    alert("Ошибка: запись с таким email уже существует");
+                    event.preventDefault();
+                } else {
+                    console.error("Ошибка при добавлении записи:", event.target.error);
+                    alert("Произошла ошибка при добавлении записи");
+                }
+            };
+        }
+
+        //задание 4
+        function updateItem(key) {
+            const row = event.target.closest('tr');
+            const name = row.querySelector('[data-field="name"]').textContent;
+            const email = row.querySelector('[data-field="email"]').textContent;
+
+            const transaction = db.transaction([tableName], "readwrite");
+            const objectStore = transaction.objectStore(tableName);
+            
+            const updatedItem = { id: key, name, email };
+            const request = objectStore.put(updatedItem);
+
+            request.onsuccess = (event) => {
+                alert("Запись успешно изменена");
+                updateTable();
+            };
+
+            request.onerror = (event) => {
+                if (request.error.name == "ConstraintError") {
+                    alert("Ошибка: запись с таким email уже существует");
+                    event.preventDefault();
+                } else {
+                    console.error("Ошибка при изменении записи:", event.target.error);
+                    alert("Произошла ошибка при изменении записи");
+                }
+            };
+        }
+
+        //задание 5
+        function deleteItem(key) {
+            if (!confirm("Вы уверены, что хотите удалить эту запись?")) {
+                return;
+            }
+
+            const transaction = db.transaction([tableName], "readwrite");
+            const objectStore = transaction.objectStore(tableName);
+            const request = objectStore.delete(key);
+
+            request.onsuccess = (event) => {
+                alert("Запись успешно удалена");
+                updateTable();
+            };
+
+            request.onerror = (event) => {
+                console.error("Ошибка при удалении записи:", event.target.error);
+                alert("Произошла ошибка при удалении записи");
+            };
+        }
+    </script>
+</body>
+</html> 
+
+
